@@ -1,12 +1,100 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="scroll-smooth">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <title>CareConnect | Connecting Help with Humanity</title>
+    
+    <!-- Stitch UI Fonts and Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+    
+    <!-- Tailwind CSS CDN for exact Stitch design system match quickly -->
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "on-surface-variant": "#41474e",
+                      "on-secondary-fixed": "#002114",
+                      "surface-variant": "#e2e2e6",
+                      "outline": "#72787f",
+                      "surface-container-lowest": "#ffffff",
+                      "outline-variant": "#c1c7cf",
+                      "inverse-surface": "#2e3133",
+                      "surface-bright": "#f9f9fd",
+                      "on-secondary-fixed-variant": "#0d5138",
+                      "on-primary-fixed-variant": "#124a6f",
+                      "on-error-container": "#93000a",
+                      "tertiary": "#004566",
+                      "on-primary-container": "#a5d4ff",
+                      "on-surface": "#191c1e",
+                      "background": "#f9f9fd",
+                      "on-error": "#ffffff",
+                      "surface-container-highest": "#e2e2e6",
+                      "tertiary-container": "#005e88",
+                      "secondary-container": "#adeecc",
+                      "error-container": "#ffdad6",
+                      "on-tertiary-fixed": "#001e2f",
+                      "on-primary-fixed": "#001d32",
+                      "on-tertiary-fixed-variant": "#004b6f",
+                      "on-tertiary": "#ffffff",
+                      "on-tertiary-container": "#9fd5ff",
+                      "surface-container-high": "#e7e8eb",
+                      "tertiary-fixed-dim": "#8aceff",
+                      "surface": "#f9f9fd",
+                      "primary-fixed-dim": "#9ccbf7",
+                      "on-primary": "#ffffff",
+                      "inverse-on-surface": "#f0f0f4",
+                      "on-background": "#191c1e",
+                      "tertiary-fixed": "#c9e6ff",
+                      "secondary-fixed": "#b0f0ce",
+                      "on-secondary": "#ffffff",
+                      "surface-container-low": "#f3f3f7",
+                      "primary-fixed": "#cde5ff",
+                      "secondary-fixed-dim": "#95d4b3",
+                      "inverse-primary": "#9ccbf7",
+                      "surface-tint": "#316289",
+                      "surface-dim": "#d9dadd",
+                      "on-secondary-container": "#306e53",
+                      "primary-container": "#2a5c82",
+                      "primary": "#074469",
+                      "surface-container": "#edeef1",
+                      "secondary": "#2c694f",
+                      "error": "#ba1a1a"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.25rem",
+                      "lg": "0.5rem",
+                      "xl": "0.75rem",
+                      "full": "9999px"
+              },
+              "fontFamily": {
+                      "headline": ["Public Sans"],
+                      "body": ["Inter"],
+                      "label": ["Inter"]
+              }
+            },
+          },
+        }
+    </script>
+    <style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .signature-wash {
+            background: linear-gradient(135deg, #074469 0%, #2a5c82 100%);
+        }
+        .glass-nav {
+            background: rgba(249, 249, 253, 0.8);
+            backdrop-filter: blur(20px);
+        }
+    </style>
   </head>
-  <body>
+  <body class="bg-surface text-on-surface font-body selection:bg-secondary-container selection:text-on-secondary-container">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

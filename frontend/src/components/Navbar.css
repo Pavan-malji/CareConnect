@@ -1,0 +1,5 @@
+/* CSS is mostly handled via Tailwind now in index.html, but keeping this file clear of conflicts */
+.glass-nav {
+    background: rgba(249, 249, 253, 0.8);
+    backdrop-filter: blur(20px);
+}
