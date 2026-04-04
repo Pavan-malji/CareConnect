@@ -107,7 +107,10 @@ const VolunteerDashboard = () => {
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
     const d = R * c;
     
-    return d < 1 ? '< 1 km' : `~${Math.round(d)} km`;
+    if (d < 1) {
+      return `~${Math.round(d * 1000)} meters`;
+    }
+    return `~${d.toFixed(1)} km`;
   };
 
   return (

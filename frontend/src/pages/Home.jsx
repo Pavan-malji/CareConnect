@@ -6,7 +6,7 @@ import 'aos/dist/aos.css';
 const Home = () => {
   useEffect(() => {
     AOS.init({
-      duration: 800,
+      duration: 900,
       once: true,
       easing: 'ease-in-out',
     });
@@ -167,7 +167,7 @@ const Home = () => {
       {/* CTA Section */}
       <section className="py-20 bg-surface">
         <div className="max-w-[1400px] mx-auto px-6 md:px-12">
-          <div className="signature-wash rounded-[3rem] p-12 md:p-20 text-center text-on-primary" data-aos="zoom-in">
+          <div className="signature-wash rounded-[3rem] p-12 md:p-20 text-center text-on-primary" data-aos="fade-up" data-aos-duration="1500" data-aos-delay="200">
             <h2 className="font-headline text-4xl md:text-5xl font-bold mb-8">Ready to make a difference?</h2>
             <p className="text-xl mb-12 opacity-90 max-w-2xl mx-auto leading-relaxed">
               Whether you need help or want to lend a hand, the CareConnect network is here to facilitate safe and effective humanitarian response.

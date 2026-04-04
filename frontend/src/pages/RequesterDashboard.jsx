@@ -43,10 +43,53 @@ const RequesterDashboard = () => {
 
   const handleCreateRequest = async (e) => {
     e.preventDefault();
+    
+    // Request current location from browser
+    if ("geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          try {
+            const { latitude, longitude } = position.coords;
+            await axios.post('/api/requests', {
+              ...formData,
+              location: { lat: latitude, lng: longitude }
+            });
+            setIsModalOpen(false);
+            setFormData({ title: '', type: 'emergency', description: '' });
+            fetchRequests();
+          } catch (error) {
+            console.error('Error creating request', error);
+            alert('Failed to create request');
+          }
+        },
+        async (error) => {
+          console.warn("Geolocation failed or denied, falling back to profile location.");
+          // Fallback to profile location if GPS fails
+          try {
+            await axios.post('/api/requests', {
+              ...formData,
+              location: user.location
+            });
+            setIsModalOpen(false);
+            setFormData({ title: '', type: 'emergency', description: '' });
+            fetchRequests();
+          } catch (err) {
+            console.error('Error creating request with fallback', err);
+            alert('Failed to create request. Please enable location.');
+          }
+        }
+      );
+    } else {
+      // Browser doesn't support geolocation
+      handleCreateRequestWithFallback();
+    }
+  };
+
+  const handleCreateRequestWithFallback = async () => {
     try {
       await axios.post('/api/requests', {
         ...formData,
-        location: user.location // use requester's saved location
+        location: user.location
       });
       setIsModalOpen(false);
       setFormData({ title: '', type: 'emergency', description: '' });
