@@ -1,14 +1,19 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { AuthContext } from '../context/AuthContext';
 import { PlusCircle, Clock, MapPin } from 'lucide-react';
+import TrackingMap from '../components/TrackingMap';
+import { getSocket } from '../utils/socket';
 import './Dashboard.css';
 
 const RequesterDashboard = () => {
   const { user } = useContext(AuthContext);
   const [requests, setRequests] = useState([]);
+  const [trackingByRequest, setTrackingByRequest] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const socketRef = useRef(null);
+  const watchRef = useRef(null);
   
   // Form State
   const [formData, setFormData] = useState({
@@ -20,6 +25,165 @@ const RequesterDashboard = () => {
   useEffect(() => {
     fetchRequests();
   }, []);
+
+  const acceptedRequestIds = useMemo(() => {
+    return requests
+      .filter((req) => req.status === 'accepted' && req.assignedVolunteer)
+      .map((req) => req._id);
+  }, [requests]);
+
+  useEffect(() => {
+    if (!user?.token) {
+      return undefined;
+    }
+
+    const socket = getSocket(user.token);
+    socketRef.current = socket;
+
+    const onTrackingUpdate = (payload) => {
+      if (!payload?.requestId) return;
+
+      setTrackingByRequest((prev) => {
+        const current = prev[payload.requestId] || {};
+
+        if (payload.type === 'live-location' && payload.actorRole === 'requester') {
+          return {
+            ...prev,
+            [payload.requestId]: {
+              ...current,
+              requestLocation: payload.location,
+            },
+          };
+        }
+
+        if (payload.type === 'live-location' && payload.actorRole === 'volunteer') {
+          return {
+            ...prev,
+            [payload.requestId]: {
+              ...current,
+              volunteerLocation: payload.location,
+            },
+          };
+        }
+
+        if (payload.type === 'request-location') {
+          return {
+            ...prev,
+            [payload.requestId]: {
+              ...current,
+              requestLocation: payload.location,
+              locationAddress: payload.locationAddress,
+            },
+          };
+        }
+
+        return prev;
+      });
+
+      if (payload.type === 'status' || payload.type === 'assignment') {
+        fetchRequests();
+      }
+    };
+
+    socket.on('tracking:update', onTrackingUpdate);
+
+    return () => {
+      socket.off('tracking:update', onTrackingUpdate);
+    };
+  }, [user?.token]);
+
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket) return undefined;
+
+    acceptedRequestIds.forEach((requestId) => {
+      socket.emit('tracking:join', { requestId });
+    });
+
+    return () => {
+      acceptedRequestIds.forEach((requestId) => {
+        socket.emit('tracking:leave', { requestId });
+      });
+    };
+  }, [acceptedRequestIds]);
+
+  useEffect(() => {
+    if (!acceptedRequestIds.length || !socketRef.current || !('geolocation' in navigator)) {
+      if (watchRef.current !== null) {
+        navigator.geolocation.clearWatch(watchRef.current);
+        watchRef.current = null;
+      }
+      return undefined;
+    }
+
+    watchRef.current = navigator.geolocation.watchPosition(
+      (position) => {
+        const location = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        };
+
+        acceptedRequestIds.forEach((requestId) => {
+          socketRef.current.emit('tracking:location:update', {
+            requestId,
+            ...location,
+          });
+        });
+
+        setTrackingByRequest((prev) => {
+          const next = { ...prev };
+          acceptedRequestIds.forEach((requestId) => {
+            next[requestId] = {
+              ...(next[requestId] || {}),
+              requestLocation: location,
+            };
+          });
+          return next;
+        });
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+
+    return () => {
+      if (watchRef.current !== null) {
+        navigator.geolocation.clearWatch(watchRef.current);
+        watchRef.current = null;
+      }
+    };
+  }, [acceptedRequestIds]);
+
+  const resolveAddressFromCoords = async (lat, lng) => {
+    const nominatimUrl = import.meta.env.VITE_NOMINATIM_URL || 'https://nominatim.openstreetmap.org/reverse';
+
+    try {
+      const { data } = await axios.get(nominatimUrl, {
+        params: {
+          format: 'jsonv2',
+          lat,
+          lon: lng,
+        },
+      });
+
+      return data?.display_name || '';
+    } catch (_error) {
+      return '';
+    }
+  };
+
+  const hydrateTrackingState = (requestData) => {
+    setTrackingByRequest((prev) => {
+      const next = { ...prev };
+      requestData.forEach((req) => {
+        next[req._id] = {
+          requestLocation: req.location,
+          volunteerLocation: req.assignedVolunteer?.location || null,
+          locationAddress: req.locationAddress || '',
+        };
+      });
+      return next;
+    });
+  };
 
   const fetchRequests = async () => {
     try {
@@ -34,6 +198,7 @@ const RequesterDashboard = () => {
       });
       
       setRequests(sortedData);
+      hydrateTrackingState(sortedData);
     } catch (error) {
       console.error('Error fetching requests', error);
     } finally {
@@ -50,9 +215,12 @@ const RequesterDashboard = () => {
         async (position) => {
           try {
             const { latitude, longitude } = position.coords;
+            const locationAddress = await resolveAddressFromCoords(latitude, longitude);
+
             await axios.post('/api/requests', {
               ...formData,
-              location: { lat: latitude, lng: longitude }
+              location: { lat: latitude, lng: longitude },
+              locationAddress,
             });
             setIsModalOpen(false);
             setFormData({ title: '', type: 'emergency', description: '' });
@@ -68,7 +236,7 @@ const RequesterDashboard = () => {
           try {
             await axios.post('/api/requests', {
               ...formData,
-              location: user.location
+              location: user.location,
             });
             setIsModalOpen(false);
             setFormData({ title: '', type: 'emergency', description: '' });
@@ -136,10 +304,24 @@ const RequesterDashboard = () => {
                 </div>
                 <h3>{req.title}</h3>
                 <p className="req-desc">{req.description}</p>
+                {(trackingByRequest[req._id]?.locationAddress || req.locationAddress) && (
+                  <p className="req-address">{trackingByRequest[req._id]?.locationAddress || req.locationAddress}</p>
+                )}
+                <div className="req-map-wrap">
+                  <TrackingMap
+                    requestLocation={trackingByRequest[req._id]?.requestLocation || req.location}
+                    volunteerLocation={trackingByRequest[req._id]?.volunteerLocation || req.assignedVolunteer?.location}
+                    currentUserLocation={trackingByRequest[req._id]?.requestLocation || req.location}
+                    showRoute={req.status === 'accepted' && !!(trackingByRequest[req._id]?.volunteerLocation || req.assignedVolunteer?.location)}
+                  />
+                </div>
                 <div className="req-footer">
                   <span className="req-meta"><MapPin size={14}/> Location tracked</span>
                   <span className="req-meta"><Clock size={14}/> {new Date(req.createdAt).toLocaleDateString()}</span>
                 </div>
+                {req.status === 'accepted' && (
+                  <div className="live-chip">Live volunteer tracking active</div>
+                )}
               </div>
             ))
           )}

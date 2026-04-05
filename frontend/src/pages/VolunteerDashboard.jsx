@@ -1,18 +1,148 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { AuthContext } from '../context/AuthContext';
 import { MapPin, Target, CheckCircle } from 'lucide-react';
+import TrackingMap from '../components/TrackingMap';
+import { getSocket } from '../utils/socket';
 import './Dashboard.css';
 
 const VolunteerDashboard = () => {
   const { user, updateLocation } = useContext(AuthContext);
   const [requests, setRequests] = useState([]);
+  const [trackingByRequest, setTrackingByRequest] = useState({});
+  const [currentLocation, setCurrentLocation] = useState(user?.location || null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLocating, setIsLocating] = useState(false);
+  const socketRef = useRef(null);
+  const watchRef = useRef(null);
 
   useEffect(() => {
     fetchPendingRequests();
   }, []);
+
+  const acceptedAssignedIds = useMemo(() => {
+    return requests
+      .filter((r) => r.status === 'accepted' && r.assignedVolunteer?._id === user?._id)
+      .map((r) => r._id);
+  }, [requests, user?._id]);
+
+  useEffect(() => {
+    setCurrentLocation(user?.location || null);
+  }, [user?.location]);
+
+  useEffect(() => {
+    if (!user?.token) return undefined;
+
+    const socket = getSocket(user.token);
+    socketRef.current = socket;
+
+    const onTrackingUpdate = (payload) => {
+      if (!payload?.requestId) return;
+
+      setTrackingByRequest((prev) => {
+        const current = prev[payload.requestId] || {};
+
+        if (payload.type === 'live-location' && payload.actorRole === 'requester') {
+          return {
+            ...prev,
+            [payload.requestId]: {
+              ...current,
+              requestLocation: payload.location,
+              locationAddress: payload.locationAddress || current.locationAddress,
+            },
+          };
+        }
+
+        if (payload.type === 'request-location') {
+          return {
+            ...prev,
+            [payload.requestId]: {
+              ...current,
+              requestLocation: payload.location,
+              locationAddress: payload.locationAddress || current.locationAddress,
+            },
+          };
+        }
+
+        return prev;
+      });
+
+      if (payload.type === 'status' || payload.type === 'assignment') {
+        fetchPendingRequests();
+      }
+    };
+
+    socket.on('tracking:update', onTrackingUpdate);
+
+    return () => {
+      socket.off('tracking:update', onTrackingUpdate);
+    };
+  }, [user?.token]);
+
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket) return undefined;
+
+    acceptedAssignedIds.forEach((requestId) => {
+      socket.emit('tracking:join', { requestId });
+    });
+
+    return () => {
+      acceptedAssignedIds.forEach((requestId) => {
+        socket.emit('tracking:leave', { requestId });
+      });
+    };
+  }, [acceptedAssignedIds]);
+
+  useEffect(() => {
+    if (!acceptedAssignedIds.length || !socketRef.current || !('geolocation' in navigator)) {
+      if (watchRef.current !== null) {
+        navigator.geolocation.clearWatch(watchRef.current);
+        watchRef.current = null;
+      }
+      return undefined;
+    }
+
+    watchRef.current = navigator.geolocation.watchPosition(
+      (position) => {
+        const location = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        };
+
+        setCurrentLocation(location);
+
+        acceptedAssignedIds.forEach((requestId) => {
+          socketRef.current.emit('tracking:location:update', {
+            requestId,
+            ...location,
+          });
+        });
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+
+    return () => {
+      if (watchRef.current !== null) {
+        navigator.geolocation.clearWatch(watchRef.current);
+        watchRef.current = null;
+      }
+    };
+  }, [acceptedAssignedIds]);
+
+  const hydrateTrackingState = (requestData) => {
+    setTrackingByRequest((prev) => {
+      const next = { ...prev };
+      requestData.forEach((req) => {
+        next[req._id] = {
+          requestLocation: req.location,
+          locationAddress: req.locationAddress || '',
+        };
+      });
+      return next;
+    });
+  };
 
   const fetchPendingRequests = async () => {
     try {
@@ -28,6 +158,7 @@ const VolunteerDashboard = () => {
       });
       
       setRequests(sortedData);
+      hydrateTrackingState(sortedData);
     } catch (error) {
       console.error('Error fetching requests', error);
     } finally {
@@ -41,7 +172,10 @@ const VolunteerDashboard = () => {
       navigator.geolocation.getCurrentPosition(
         async (position) => {
           try {
-            await updateLocation(position.coords.latitude, position.coords.longitude);
+            const lat = position.coords.latitude;
+            const lng = position.coords.longitude;
+            await updateLocation(lat, lng);
+            setCurrentLocation({ lat, lng });
             alert("Live location successfully updated! Matching logic refreshed.");
             fetchPendingRequests();
           } catch (error) {
@@ -93,8 +227,8 @@ const VolunteerDashboard = () => {
   };
 
   const calculateDistance = (reqLocation) => {
-    if (!user || !user.location || !reqLocation) return 'Unknown';
-    const loc1 = user.location;
+    if (!currentLocation || !reqLocation) return 'Unknown';
+    const loc1 = currentLocation;
     const loc2 = reqLocation;
     
     // Haversine formula
@@ -150,9 +284,23 @@ const VolunteerDashboard = () => {
                 </div>
                 <h3>{req.title}</h3>
                 <p className="req-desc">{req.description}</p>
-                <div className="req-footer">
-                  <span className="req-meta"><MapPin size={14}/> Distance: {calculateDistance(req.location)}</span>
+                {(trackingByRequest[req._id]?.locationAddress || req.locationAddress) && (
+                  <p className="req-address">{trackingByRequest[req._id]?.locationAddress || req.locationAddress}</p>
+                )}
+                <div className="req-map-wrap">
+                  <TrackingMap
+                    requestLocation={trackingByRequest[req._id]?.requestLocation || req.location}
+                    volunteerLocation={req.status === 'accepted' ? currentLocation : null}
+                    currentUserLocation={currentLocation}
+                    showRoute={req.status === 'accepted' && !!currentLocation}
+                  />
                 </div>
+                <div className="req-footer">
+                  <span className="req-meta"><MapPin size={14}/> Distance: {calculateDistance(trackingByRequest[req._id]?.requestLocation || req.location)}</span>
+                </div>
+                {req.status === 'accepted' && req.assignedVolunteer?._id === user._id && (
+                  <div className="live-chip">Live tracking shared with requester</div>
+                )}
                 
                 <div className="req-actions">
                   {req.status === 'pending' && (

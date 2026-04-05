@@ -17,9 +17,19 @@ const requestSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    requester: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
     location: {
       lat: { type: Number, required: true },
       lng: { type: Number, required: true },
+    },
+    locationAddress: {
+      type: String,
+      trim: true,
+      default: "",
     },
     status: {
       type: String,
